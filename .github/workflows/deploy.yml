@@ -1,0 +1,89 @@
+name: Kiểm tra & deploy lên VPS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Backend Go – vet & build
+        working-directory: backend
+        run: go vet ./... && go build -o /dev/null .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Web – test, type-check, build
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npx tsc -b
+          VITE_SERVER=1 npx vite build
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      REMOTE_DIR: /opt/so-ban-hang
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chuẩn bị SSH
+        run: |
+          test -n "${{ secrets.VPS_SSH_KEY }}" || { echo "::error::Chưa có secret VPS_SSH_KEY"; exit 1; }
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          cat >> ~/.ssh/config <<EOT
+          Host vps
+            HostName ${VPS_HOST}
+            User root
+            IdentityFile ~/.ssh/id_deploy
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          EOT
+      - name: Chép mã nguồn lên VPS (giữ nguyên .env và backups)
+        run: |
+          tar -czf /tmp/src.tgz --exclude=.git --exclude=.github --exclude=.env --exclude=backups --exclude='*.ps1' .
+          scp /tmp/src.tgz vps:/tmp/sbh-src.tgz
+      - name: Build & khởi động lại
+        run: |
+          ssh vps 'bash -s' <<'EOS'
+          set -euo pipefail
+          D=/opt/so-ban-hang
+          mkdir -p "$D" && tar -xzf /tmp/sbh-src.tgz -C "$D" && rm -f /tmp/sbh-src.tgz
+          cd "$D"
+          test -f .env || { echo "Thiếu $D/.env – hãy chạy deploy.sh lần đầu"; exit 1; }
+          chmod +x deploy.sh nginx/*.sh backup/*.sh
+          docker compose up -d --build --remove-orphans
+          docker image prune -f >/dev/null
+          HP=$(grep '^HTTP_PORT=' .env | cut -d= -f2)
+          for i in $(seq 1 60); do
+            if curl -fsS "http://localhost:$HP/api/healthz" | grep -q '"ok":true'; then echo "healthz OK"; docker compose ps; exit 0; fi
+            sleep 3
+          done
+          echo "API không lên sau 3 phút"; docker compose ps; docker compose logs --tail 60 api nginx; exit 1
+          EOS
+      - name: Kiểm tra từ Internet
+        run: |
+          for i in $(seq 1 10); do
+            curl -fsS https://ops.anthinhtech.vn/api/healthz && exit 0
+            sleep 6
+          done
+          echo "::warning::Không mở được https://ops.anthinhtech.vn từ GitHub (VPS vẫn chạy, kiểm tra DNS/Caddy)"

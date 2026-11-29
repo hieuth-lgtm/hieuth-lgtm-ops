@@ -1,0 +1,5 @@
+.env
+backups/
+web/node_modules/
+web/dist/
+MAT-KHAU-ADMIN-VPS.txt
