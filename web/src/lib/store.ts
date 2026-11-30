@@ -131,12 +131,14 @@ export const useStore = create<Data & Actions>()(
         const existing = s.vouchers.find((v) => v.orderId === o.id && v.kind === 'out');
         if (existing) return existing.id;
         const cust = s.partners.find((p) => p.id === o.customerId);
+        // đơn chỉ có dịch vụ thì không lập phiếu xuất kho rỗng
+        const goods = o.lines.filter((l) => l.productId && !s.products.find((p) => p.id === l.productId)?.isService);
+        if (!goods.length) return;
         const v: StockVoucher = {
           id: uid(), kind: 'out', no: s.nextNo('PX'), date: today(), partnerId: o.customerId,
           receiver: cust?.contact || cust?.name || '', reason: `Xuất bán theo đơn hàng ${o.no}`,
           warehouse: 'Kho chính', orderId: o.id, createdAt: Date.now(),
-          lines: o.lines
-            .filter((l) => l.productId && !s.products.find((p) => p.id === l.productId)?.isService)
+          lines: goods
             .map((l) => ({ id: uid(), productId: l.productId!, name: l.name, unit: l.unit, qty: l.qty, price: 0 })),
         };
         set((st) => ({
