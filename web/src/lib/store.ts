@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import type { Invoice, Line, Order, Partner, Product, Quote, Settings, StockVoucher, TaxPeriodInput } from './types';
 import { computeLine, summarize } from './calc';
 import { today } from './period';
+import { planInvoiceStock, toStockLine, unitCost } from './stock';
 
 /** Bản chạy với máy chủ (VITE_SERVER=1): dữ liệu lấy từ API, không lưu localStorage. */
 export const SERVER_MODE = !!import.meta.env.VITE_SERVER;
@@ -169,29 +170,40 @@ export const useStore = create<Data & Actions>()(
       invoiceToStockIn: (invoiceId) => {
         const s = get();
         const inv = s.invoices.find((x) => x.id === invoiceId);
-        if (!inv) return;
+        if (!inv || inv.direction !== 'in') return;
         const existing = s.vouchers.find((v) => v.invoiceId === inv.id);
         if (existing) return existing.id;
         const products = [...s.products];
-        const lines = inv.lines.map((l) => {
-          let p = products.find((x) => x.id === l.productId) ?? products.find((x) => x.name.toLowerCase() === l.name.toLowerCase());
-          if (!p) {
-            p = {
-              id: uid(), code: 'SP' + String(products.length + 1).padStart(4, '0'), name: l.name, unit: l.unit,
-              category: 'Nhập từ hoá đơn', salePrice: 0, costPrice: l.qty ? Math.round(l.amount / l.qty) : l.price,
-              vatRate: l.vatRate, openingStock: 0, minStock: 0,
-            };
-            products.push(p);
-          }
-          return { id: uid(), productId: p.id, name: p.name, unit: l.unit || p.unit, qty: l.qty, price: l.qty ? Math.round(l.amount / l.qty) : l.price };
-        });
-        const v: StockVoucher = {
-          id: uid(), kind: 'in', no: s.nextNo('PN'), date: inv.date, partnerId: inv.partnerId ?? '',
-          receiver: '', reason: `Nhập kho theo hoá đơn ${inv.series} số ${inv.number} - ${inv.partnerName}`,
-          warehouse: 'Kho chính', invoiceId: inv.id, lines, createdAt: Date.now(),
+        const plan = planInvoiceStock(inv, products);
+        const ensure = (l: Line, p?: Product): Product => {
+          if (p) return p;
+          const found = products.find((x) => x.name.trim().toLowerCase() === l.name.trim().toLowerCase());
+          if (found) return found;
+          const np: Product = {
+            id: uid(), code: 'SP' + String(products.length + 1).padStart(4, '0'), name: l.name, unit: l.unit,
+            category: 'Nhập từ hoá đơn', salePrice: 0, costPrice: unitCost(l), vatRate: l.vatRate, openingStock: 0, minStock: 0,
+          };
+          products.push(np);
+          return np;
         };
-        set((st) => ({ vouchers: [v, ...st.vouchers], products }));
-        return v.id;
+        const ref = `${inv.series} số ${inv.number} - ${inv.partnerName}`;
+        const counters = { ...s.counters };
+        const next = (prefix: string) => { counters[prefix] = (counters[prefix] ?? 0) + 1; return prefix + String(counters[prefix]).padStart(5, '0'); };
+        const made: StockVoucher[] = [];
+        if (plan.inLines.length) made.push({
+          id: uid(), kind: 'in', no: next('PN'), date: inv.date, partnerId: inv.partnerId ?? '', receiver: '',
+          reason: `Nhập kho theo hoá đơn ${ref}`, warehouse: 'Kho chính', invoiceId: inv.id,
+          lines: plan.inLines.map(({ line, product }) => toStockLine(line, ensure(line, product), uid())), createdAt: Date.now(),
+        });
+        if (plan.outLines.length) made.push({
+          id: uid(), kind: 'out', no: next('PX'), date: inv.date, partnerId: inv.partnerId ?? '', receiver: inv.partnerName,
+          reason: `Xuất trả lại hàng cho người bán theo hoá đơn điều chỉnh ${ref}${inv.relatedNo ? ` (điều chỉnh HĐ ${inv.relatedNo})` : ''}`,
+          warehouse: 'Kho chính', invoiceId: inv.id,
+          lines: plan.outLines.map(({ line, product }) => toStockLine(line, ensure(line, product), uid())), createdAt: Date.now(),
+        });
+        if (!made.length) return;
+        set((st) => ({ vouchers: [...made, ...st.vouchers], products, counters }));
+        return made[0].id;
       },
 
       replaceAll: (d) => { bulk.pending = true; set(() => ({ ...emptyData, ...d, settings: { ...defaultSettings, ...(d.settings ?? {}), company: { ...defaultSettings.company, ...(d.settings?.company ?? {}) } } })); },

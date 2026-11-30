@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { FileInput, FileOutput, Plus, Upload, Download, FileCode2 } from 'lucide-react';
+import { FileInput, FileOutput, Plus, Upload, Download, FileCode2, PackagePlus } from 'lucide-react';
 import { useStore, SERVER_MODE } from '../lib/store';
 import { uploadFile } from '../lib/api';
 import { fmt } from '../lib/money';
@@ -11,13 +11,14 @@ import { parseInvoiceXml } from '../lib/xml';
 import { expandInvoiceFiles } from '../lib/zip';
 import { downloadCsv } from '../lib/csv';
 import { countsForTax } from '../lib/tax';
+import { planInvoiceStock } from '../lib/stock';
 import { Badge, Button, Card, Empty, PageHeader, SearchInput, Select, Stat, matches, toast } from '../components/ui';
 import type { Invoice } from '../lib/types';
 
 export default function Invoices() {
   const { dir } = useParams();
   const direction: 'in' | 'out' = dir === 'mua-vao' ? 'in' : 'out';
-  const { invoices, settings, upsert, partners } = useStore();
+  const { invoices, settings, upsert, partners, vouchers, products } = useStore();
   const nav = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
   const t = today();
@@ -63,6 +64,19 @@ export default function Invoices() {
     if (fileRef.current) fileRef.current.value = '';
   };
 
+  // Hoá đơn mua vào có hàng hoá nhưng chưa lập phiếu kho
+  const needStock = isOut ? [] : list.filter((i) => countsForTax(i) && !vouchers.some((v) => v.invoiceId === i.id) && (() => { const p = planInvoiceStock(i, products); return p.inLines.length + p.outLines.length > 0; })());
+  const stockAll = () => {
+    const made: string[] = [];
+    // nhập theo ngày tăng dần để phiếu xuất trả nằm sau phiếu nhập
+    [...needStock].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt).forEach((i) => {
+      const vid = useStore.getState().invoiceToStockIn(i.id);
+      const v = vid && useStore.getState().vouchers.filter((x) => x.invoiceId === i.id);
+      if (v) made.push(...v.map((x) => x.no));
+    });
+    toast.success(`Đã lập ${made.length} phiếu kho: ${made.join(', ')}`);
+  };
+
   const exportCsv = () => {
     const rows: (string | number)[][] = [
       [`BẢNG KÊ HOÁ ĐƠN, CHỨNG TỪ HÀNG HOÁ, DỊCH VỤ ${label.toUpperCase()}`], [`Kỳ: ${period?.label ?? 'Tất cả'}`], [`Người nộp thuế: ${settings.company.name} - MST: ${settings.company.taxCode}`], [],
@@ -80,6 +94,7 @@ export default function Invoices() {
         actions={<>
           <input ref={fileRef} type="file" accept=".xml,.zip,text/xml,application/zip" multiple hidden onChange={(e) => importXml(e.target.files)} />
           <Button icon={<Upload size={16} />} onClick={() => fileRef.current?.click()}>Nhập XML / ZIP hoá đơn</Button>
+          {needStock.length > 0 && <Button icon={<PackagePlus size={16} />} onClick={stockAll}>Nhập kho {needStock.length} HĐ chưa nhập</Button>}
           <Button icon={<Download size={16} />} onClick={exportCsv}>Xuất bảng kê Excel</Button>
           <Button variant="primary" icon={<Plus size={16} />} onClick={() => nav(`/hoa-don/${dir}/moi`)}>Thêm hoá đơn</Button>
         </>} />
