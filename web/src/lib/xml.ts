@@ -91,7 +91,13 @@ export function parseInvoiceXml(xml: string, myTaxCode: string): ParsedXml {
   const total = num(txt(tToan, 'TgTTTBSo')) || totalBase + totalVat;
   const htttRaw = txt(tt, 'HTTToan').toUpperCase();
   const paymentMethod = htttRaw.includes('/') ? 'TM/CK' : htttRaw.includes('CK') || htttRaw.includes('CHUYỂN') ? 'CK' : htttRaw.includes('TM') || htttRaw.includes('TIỀN MẶT') ? 'TM' : 'TM/CK';
-  const tchd = txt(tt, 'TCHDon'); // 1 thay thế, 2 điều chỉnh
+  // Thông tin hoá đơn liên quan (TTHDLQuan) – có ở hoá đơn thay thế / điều chỉnh
+  const lq = tt?.getElementsByTagName('TTHDLQuan')[0];
+  const tchd = txt(lq, 'TCHDon') || txt(tt, 'TCHDon'); // 1 thay thế, 2 điều chỉnh
+  const lqNo = txt(lq, 'SHDCLQuan') || txt(tt, 'SHDCLQDon');
+  const lqDate = txt(lq, 'NLHDCLQuan').slice(0, 10);
+  const relatedNo = lqNo ? `${txt(lq, 'KHMSHDCLQuan')}${txt(lq, 'KHHDCLQuan')} số ${lqNo}${lqDate ? ` ngày ${lqDate.split('-').reverse().join('/')}` : ''}` : undefined;
+  const lqNote = txt(lq, 'GChu');
 
   const invoice: Invoice = {
     id: uid(), direction,
@@ -107,10 +113,10 @@ export function parseInvoiceXml(xml: string, myTaxCode: string): ParsedXml {
     lines, summary: finalSummary, totalBase, totalVat, total,
     status: 'valid',
     kind: tchd === '1' ? 'replacement' : tchd === '2' ? 'adjustment' : 'original',
-    relatedNo: txt(tt, 'SHDCLQDon') || undefined,
+    relatedNo,
     deductible: true,
     lookupCode: txt(doc.documentElement, 'MCCQT') || undefined,
-    source: 'xml', note: 'Nhập từ file XML', createdAt: Date.now(),
+    source: 'xml', note: lqNote ? `Nhập từ file XML. ${lqNote}` : 'Nhập từ file XML', createdAt: Date.now(),
   };
   return { invoice, sellerTaxCode, buyerTaxCode };
 }

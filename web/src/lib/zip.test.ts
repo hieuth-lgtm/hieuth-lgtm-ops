@@ -33,4 +33,14 @@ describe('Nhập ZIP hoá đơn', () => {
     expect(files.map((f) => f.name)).toEqual(['invoice (3)/invoice.xml', 'a.xml']);
     expect(errors).toHaveLength(1);
   });
+
+  it('hoá đơn điều chỉnh giảm: đọc đúng HĐ gốc và số âm', () => {
+    const xml = '<HDon><DLHDon><TTChung><KHMSHDon>1</KHMSHDon><KHHDon>C26TLS</KHHDon><SHDon>00000310</SHDon><NLap>2026-09-15</NLap><HTTToan>TM/CK</HTTToan><TTHDLQuan><TCHDon>2</TCHDon><LHDCLQuan>1</LHDCLQuan><KHMSHDCLQuan>1</KHMSHDCLQuan><KHHDCLQuan>C26TLS</KHHDCLQuan><SHDCLQuan>00000275</SHDCLQuan><NLHDCLQuan>2026-08-18</NLHDCLQuan><GChu>Điều chỉnh giảm do trả hàng</GChu></TTHDLQuan></TTChung><NDHDon><NBan><Ten>Laptops</Ten><MST>0317818002</MST></NBan><NMua><MST>0319661269</MST></NMua><DSHHDVu><HHDVu><TChat>1</TChat><THHDVu>Laptop</THHDVu><SLuong>-1</SLuong><DGia>26851852</DGia><ThTien>-26851852</ThTien><TSuat>8%</TSuat></HHDVu></DSHHDVu><TToan><THTTLTSuat><LTSuat><TSuat>8%</TSuat><ThTien>-26851852</ThTien><TThue>-2148148</TThue></LTSuat></THTTLTSuat><TgTCThue>-26851852</TgTCThue><TgTThue>-2148148</TgTThue><TgTTTBSo>-29000000</TgTTTBSo></TToan></NDHDon></DLHDon></HDon>';
+    const { invoice } = parseInvoiceXml(xml, '0319661269');
+    expect(invoice.kind).toBe('adjustment');
+    expect(invoice.relatedNo).toBe('1C26TLS số 00000275 ngày 18/08/2026');
+    expect(invoice.totalVat).toBe(-2148148);
+    expect(invoice.total).toBe(-29000000);
+    expect(invoice.note).toContain('trả hàng');
+  });
 });
