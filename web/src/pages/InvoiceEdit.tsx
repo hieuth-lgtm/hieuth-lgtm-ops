@@ -92,8 +92,15 @@ export default function InvoiceEdit() {
             <Button icon={<Ban size={16} />} onClick={async () => { if (await confirm.ask('Đánh dấu hoá đơn đã huỷ? Hoá đơn huỷ sẽ không được tính vào tờ khai thuế.')) { const x = { ...inv, status: 'cancelled' as InvoiceStatus }; store.upsert('invoices', x); setInv(x); } }}>Huỷ HĐ</Button>
           </>}
           {!isNew && direction === 'out' && <Button icon={<Printer size={16} />} onClick={() => nav('/in/hoa-don/' + inv.id)}>Xem bản thể hiện</Button>}
-          {!isNew && direction === 'in' && (stockIn ? <Button icon={<PackagePlus size={16} />} onClick={() => nav('/kho/nhap/' + stockIn.id)}>Phiếu nhập {stockIn.no}</Button>
-            : <Button icon={<PackagePlus size={16} />} onClick={() => { const vid = useStore.getState().invoiceToStockIn(inv.id); if (vid) { toast.success('Đã lập phiếu nhập kho'); nav('/kho/nhap/' + vid); } }}>Lập phiếu nhập kho</Button>)}
+          {!isNew && direction === 'in' && (stockIn ? <Button icon={<PackagePlus size={16} />} onClick={() => nav(`/kho/${stockIn.kind === 'in' ? 'nhap' : 'xuat'}/` + stockIn.id)}>{stockIn.kind === 'in' ? 'Phiếu nhập' : 'Phiếu xuất trả'} {stockIn.no}</Button>
+            : <Button icon={<PackagePlus size={16} />} onClick={() => {
+              const st = useStore.getState();
+              const vid = st.invoiceToStockIn(inv.id);
+              if (!vid) return toast.error('Hoá đơn chỉ có dịch vụ, không cần nhập kho');
+              const v = useStore.getState().vouchers.find((x) => x.id === vid)!;
+              toast.success(v.kind === 'in' ? 'Đã lập phiếu nhập kho ' + v.no : 'Đã lập phiếu xuất trả hàng ' + v.no);
+              nav(`/kho/${v.kind === 'in' ? 'nhap' : 'xuat'}/` + vid);
+            }}>{inv.total < 0 ? 'Lập phiếu xuất trả hàng' : 'Lập phiếu nhập kho'}</Button>)}
           <Button variant="primary" icon={<Save size={16} />} onClick={save}>Lưu</Button>
         </>} />
 
