@@ -66,7 +66,7 @@ function QuotePrint({ id }: { id: string }) {
     <Shell title={`Báo giá ${q.no}`}>
       <div className="flex items-start justify-between gap-6 border-b-2 border-black pb-3">
         <CompanyHead c={c} />
-        <div className="text-right text-[12px]">{c.email && <div>Email: {c.email}</div>}{c.bankAccount && <div>STK: {c.bankAccount}</div>}{c.bankName && <div>{c.bankName}</div>}</div>
+        <div className="shrink-0 whitespace-nowrap text-right text-[12px]">{c.email && <div>Email: {c.email}</div>}{c.bankAccount && <div>STK: {c.bankAccount}</div>}{c.bankName && <div>{c.bankName}</div>}</div>
       </div>
       <h1 className="mt-5 text-center text-2xl font-bold">BẢNG BÁO GIÁ</h1>
       <div className="text-center italic">Số: {q.no} · {dateLong(q.date)}</div>
@@ -74,7 +74,6 @@ function QuotePrint({ id }: { id: string }) {
         <div><b>Kính gửi:</b> {cust?.name}</div>
         {cust?.address && <div><b>Địa chỉ:</b> {cust.address}</div>}
         {(cust?.contact || cust?.phone) && <div><b>Người liên hệ:</b> {cust?.contact} {cust?.phone && `· ${cust.phone}`}</div>}
-        {q.note && <div><b>V/v:</b> {q.note}</div>}
         <div className="mt-2">{c.name} trân trọng gửi tới Quý khách bảng báo giá như sau:</div>
       </div>
       <table className="tbl-doc mt-3">
@@ -118,7 +117,7 @@ function VoucherPrint({ id }: { id: string }) {
       <div className="text-center italic">{dateLong(v.date)}</div>
       <div className="text-center">Số: {v.no}</div>
       <div className="mt-3 grid gap-0.5">
-        <div>- Họ và tên người {out ? 'nhận hàng' : 'giao hàng'}: {v.receiver} {partner && `– ${partner.name}`}</div>
+        <div>- Họ và tên người {out ? 'nhận hàng' : 'giao hàng'}: {[v.receiver, partner?.name].filter((x, i, a) => x && a.indexOf(x) === i).join(' – ')}</div>
         {partner?.address && <div>- Địa chỉ (bộ phận): {partner.address}</div>}
         <div>- Lý do {out ? 'xuất' : 'nhập'} kho: {v.reason}</div>
         <div>- {out ? 'Xuất tại' : 'Nhập tại'} kho: {v.warehouse}</div>

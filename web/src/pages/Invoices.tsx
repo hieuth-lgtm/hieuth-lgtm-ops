@@ -44,7 +44,8 @@ export default function Invoices() {
         const { invoice } = parseInvoiceXml(text, settings.company.taxCode);
         const dup = useStore.getState().invoices.find((x) => x.direction === invoice.direction && x.series === invoice.series && x.number === invoice.number && x.partnerTaxCode === invoice.partnerTaxCode && x.form === invoice.form);
         if (dup) { dupCount++; errs.push(`${f.name}: hoá đơn ${invoice.series}-${invoice.number} đã có, bỏ qua bản trùng`); continue; }
-        const p = partners.find((x) => x.taxCode && x.taxCode === invoice.partnerTaxCode);
+        // đọc danh sách mới nhất: các file trước trong cùng lượt nhập có thể vừa tạo đối tác này
+        const p = useStore.getState().partners.find((x) => x.taxCode && x.taxCode === invoice.partnerTaxCode);
         if (p) invoice.partnerId = p.id;
         else if (invoice.partnerTaxCode) {
           const np = { id: crypto.randomUUID?.() ?? String(Date.now() + ok), type: invoice.direction === 'in' ? 'supplier' as const : 'customer' as const, code: (invoice.direction === 'in' ? 'NCC' : 'KH') + String(useStore.getState().partners.length + 1).padStart(3, '0'), name: invoice.partnerName, taxCode: invoice.partnerTaxCode, address: invoice.partnerAddress, phone: '', email: '', contact: '' };

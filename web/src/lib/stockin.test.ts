@@ -46,4 +46,11 @@ describe('Nhập kho từ hoá đơn mua vào', () => {
     expect(rows.get('Máy xịt rửa xe')!.qty).toBe(3);
     expect(rows.get('Máy xịt rửa xe')!.avgCost).toBe(1940278);
   });
+
+  it('đơn hàng chỉ có dịch vụ thì không lập phiếu xuất kho rỗng', () => {
+    useStore.setState({ orders: [{ id: 'o1', no: 'DH00001', date: '2026-11-28', customerId: 'c', note: '', status: 'new', payments: [], createdAt: 1,
+      lines: [line('Cung cấp dịch vụ thuê máy chủ ảo Cloud Server', 'Tháng', 36, 22060800)] }] });
+    expect(useStore.getState().orderToVoucher('o1')).toBeUndefined();
+    expect(useStore.getState().vouchers).toHaveLength(0);
+  });
 });

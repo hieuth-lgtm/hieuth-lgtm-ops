@@ -43,4 +43,13 @@ describe('Nhập ZIP hoá đơn', () => {
     expect(invoice.total).toBe(-29000000);
     expect(invoice.note).toContain('trả hàng');
   });
+
+  it('HĐ bán ra có chiết khấu: thuế dòng tính sau chiết khấu, ghi CCCD người mua cá nhân', () => {
+    const xml = '<HDon><DLHDon><TTChung><KHMSHDon>1</KHMSHDon><KHHDon>C26TYY</KHHDon><SHDon>00000003</SHDon><NLap>2026-08-15</NLap><HTTToan>TM/CK</HTTToan></TTChung><NDHDon><NBan><MST>0319661269</MST></NBan><NMua><Ten/><MST/><HVTNMHang>NGUYỄN VĂN A</HVTNMHang><CCCDan>051178014139</CCCDan></NMua><DSHHDVu><HHDVu><TChat>1</TChat><THHDVu>Robot</THHDVu><SLuong>1</SLuong><DGia>12027778</DGia><STCKhau>500000</STCKhau><ThTien>11527778</ThTien><TSuat>8%</TSuat></HHDVu></DSHHDVu><TToan><THTTLTSuat><LTSuat><TSuat>8%</TSuat><ThTien>11527778</ThTien><TThue>922222</TThue></LTSuat></THTTLTSuat><TgTCThue>11527778</TgTCThue><TgTThue>922222</TgTThue><TgTTTBSo>12450000</TgTTTBSo></TToan></NDHDon></DLHDon></HDon>';
+    const { invoice } = parseInvoiceXml(xml, '0319661269');
+    expect(invoice.direction).toBe('out');
+    expect(invoice.partnerName).toBe('NGUYỄN VĂN A');
+    expect(invoice.lines[0].vatAmount).toBe(922222);
+    expect(invoice.note).toContain('CCCD 051178014139');
+  });
 });

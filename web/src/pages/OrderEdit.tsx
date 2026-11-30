@@ -49,7 +49,8 @@ export default function OrderEdit() {
     });
     if (short.length && !(await confirm.ask(`Không đủ tồn kho: ${short.map((l) => `${l.name} (tồn ${fmtQty(stock.get(l.productId!) ?? 0)}, cần ${fmtQty(l.qty)})`).join('; ')}. Vẫn lập phiếu xuất kho?`))) return;
     const vid = useStore.getState().orderToVoucher(saved.id);
-    if (vid) { toast.success('Đã lập phiếu xuất kho'); nav('/kho/xuat/' + vid); }
+    if (!vid) return toast.error('Đơn hàng chỉ có dịch vụ, không cần xuất kho');
+    toast.success('Đã lập phiếu xuất kho'); nav('/kho/xuat/' + vid);
   };
   const makeInvoice = () => {
     const saved = save(true); if (!saved) return;
