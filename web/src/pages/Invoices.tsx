@@ -8,6 +8,7 @@ import { fmtDate, makePeriod, inPeriod, today } from '../lib/period';
 import { INVOICE_STATUS } from '../lib/labels';
 import { rateLabel } from '../lib/calc';
 import { parseInvoiceXml } from '../lib/xml';
+import { expandInvoiceFiles } from '../lib/zip';
 import { downloadCsv } from '../lib/csv';
 import { countsForTax } from '../lib/tax';
 import { Badge, Button, Card, Empty, PageHeader, SearchInput, Select, Stat, matches, toast } from '../components/ui';
@@ -33,13 +34,15 @@ export default function Invoices() {
 
   const importXml = async (files: FileList | null) => {
     if (!files?.length) return;
-    let ok = 0; const errs: string[] = [];
-    for (const f of Array.from(files)) {
+    let ok = 0; let dupCount = 0;
+    const expanded = await expandInvoiceFiles(Array.from(files));
+    const errs: string[] = [...expanded.errors];
+    for (const f of expanded.files) {
       try {
         const text = await f.text();
         const { invoice } = parseInvoiceXml(text, settings.company.taxCode);
         const dup = useStore.getState().invoices.find((x) => x.direction === invoice.direction && x.series === invoice.series && x.number === invoice.number && x.partnerTaxCode === invoice.partnerTaxCode && x.form === invoice.form);
-        if (dup) { errs.push(`${f.name}: hoá đơn ${invoice.series}-${invoice.number} đã tồn tại`); continue; }
+        if (dup) { dupCount++; errs.push(`${f.name}: hoá đơn ${invoice.series}-${invoice.number} đã có, bỏ qua bản trùng`); continue; }
         const p = partners.find((x) => x.taxCode && x.taxCode === invoice.partnerTaxCode);
         if (p) invoice.partnerId = p.id;
         else if (invoice.partnerTaxCode) {
@@ -55,7 +58,7 @@ export default function Invoices() {
         if (invoice.direction !== direction) errs.push(`${f.name}: là hoá đơn ${invoice.direction === 'out' ? 'bán ra' : 'mua vào'}, đã lưu vào danh sách tương ứng`);
       } catch (e) { errs.push(`${f.name}: ${(e as Error).message}`); }
     }
-    if (ok) toast.success(`Đã nhập ${ok} hoá đơn từ XML`);
+    if (ok) toast.success(`Đã nhập ${ok} hoá đơn` + (dupCount ? `, bỏ qua ${dupCount} bản trùng` : ''));
     errs.forEach((e) => toast.error(e));
     if (fileRef.current) fileRef.current.value = '';
   };
@@ -75,8 +78,8 @@ export default function Invoices() {
     <div>
       <PageHeader title={`Hoá đơn ${label}`} subtitle={isOut ? 'Quản lý hoá đơn GTGT đầu ra theo Nghị định 123/2020, Thông tư 78/2021' : 'Quản lý hoá đơn đầu vào, kiểm soát điều kiện khấu trừ thuế'} icon={isOut ? <FileOutput size={20} /> : <FileInput size={20} />}
         actions={<>
-          <input ref={fileRef} type="file" accept=".xml,text/xml" multiple hidden onChange={(e) => importXml(e.target.files)} />
-          <Button icon={<Upload size={16} />} onClick={() => fileRef.current?.click()}>Nhập XML hoá đơn điện tử</Button>
+          <input ref={fileRef} type="file" accept=".xml,.zip,text/xml,application/zip" multiple hidden onChange={(e) => importXml(e.target.files)} />
+          <Button icon={<Upload size={16} />} onClick={() => fileRef.current?.click()}>Nhập XML / ZIP hoá đơn</Button>
           <Button icon={<Download size={16} />} onClick={exportCsv}>Xuất bảng kê Excel</Button>
           <Button variant="primary" icon={<Plus size={16} />} onClick={() => nav(`/hoa-don/${dir}/moi`)}>Thêm hoá đơn</Button>
         </>} />
@@ -93,7 +96,7 @@ export default function Invoices() {
         </Select>
         {per !== 'ALL' && <Select value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-auto min-w-[7rem]">{Array.from({ length: 6 }, (_, i) => Number(t.slice(0, 4)) - 4 + i).map((y) => <option key={y}>{y}</option>)}</Select>}
         <SearchInput value={q} onChange={setQ} placeholder="Số HĐ, tên, MST..." /></div>}>
-        {list.length === 0 ? <Empty icon={<FileCode2 />} title={`Chưa có hoá đơn ${label} trong kỳ`} text="Bạn có thể nhập nhanh hàng loạt file XML tải về từ hoadondientu.gdt.gov.vn hoặc nhà cung cấp hoá đơn." /> : (
+        {list.length === 0 ? <Empty icon={<FileCode2 />} title={`Chưa có hoá đơn ${label} trong kỳ`} text="Bạn có thể nhập nhanh hàng loạt file XML hoặc ZIP tải về từ hoadondientu.gdt.gov.vn hoặc nhà cung cấp hoá đơn." /> : (
           <div className="overflow-x-auto">
             <table className="tbl">
               <thead><tr><th>Ký hiệu</th><th>Số HĐ</th><th>Ngày</th><th>{isOut ? 'Người mua' : 'Người bán'}</th><th>MST</th><th>Thuế suất</th><th className="text-right">Chưa thuế</th><th className="text-right">Thuế GTGT</th><th className="text-right">Tổng tiền</th><th>Trạng thái</th></tr></thead>
