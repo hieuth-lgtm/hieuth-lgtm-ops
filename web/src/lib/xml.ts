@@ -62,7 +62,10 @@ export function parseInvoiceXml(xml: string, myTaxCode: string): ParsedXml {
     const rate = parseRate(txt(it, 'TSuat'));
     const base = computeLine({ id: uid(), name: txt(it, 'THHDVu'), unit: txt(it, 'DVTinh'), qty, price, discountPct: 0, vatRate: rate, amount: 0, discount: 0, vatAmount: 0 });
     const tienThue = txt(it, 'TThue');
-    lines.push({ ...base, qty: qty || 1, price: price || amount, amount, discount: num(txt(it, 'STCKhau')), vatAmount: tienThue ? num(tienThue) : base.vatAmount });
+    // thuế dòng tính trên thành tiền SAU chiết khấu (ThTien), không phải SL × đơn giá
+    const pct = rate === '10' ? 10 : rate === '8' ? 8 : rate === '5' ? 5 : 0;
+    const lineVat = tienThue ? num(tienThue) : Math.round((amount * pct) / 100);
+    lines.push({ ...base, qty: qty || 1, price: price || amount, amount, discount: num(txt(it, 'STCKhau')), vatAmount: lineVat });
   }
 
   // Tổng hợp theo thuế suất (LTSuat) – dùng số liệu trên hoá đơn để đảm bảo khớp tuyệt đối
@@ -98,6 +101,8 @@ export function parseInvoiceXml(xml: string, myTaxCode: string): ParsedXml {
   const lqDate = txt(lq, 'NLHDCLQuan').slice(0, 10);
   const relatedNo = lqNo ? `${txt(lq, 'KHMSHDCLQuan')}${txt(lq, 'KHHDCLQuan')} số ${lqNo}${lqDate ? ` ngày ${lqDate.split('-').reverse().join('/')}` : ''}` : undefined;
   const lqNote = txt(lq, 'GChu');
+  const cccd = direction === 'out' ? txt(nMua, 'CCCDan') : '';
+  const extraNote = [lqNote, cccd && `Người mua cá nhân, CCCD ${cccd}`].filter(Boolean).join('. ');
 
   const invoice: Invoice = {
     id: uid(), direction,
@@ -116,7 +121,7 @@ export function parseInvoiceXml(xml: string, myTaxCode: string): ParsedXml {
     relatedNo,
     deductible: true,
     lookupCode: txt(doc.documentElement, 'MCCQT') || undefined,
-    source: 'xml', note: lqNote ? `Nhập từ file XML. ${lqNote}` : 'Nhập từ file XML', createdAt: Date.now(),
+    source: 'xml', note: extraNote ? `Nhập từ file XML. ${extraNote}` : 'Nhập từ file XML', createdAt: Date.now(),
   };
   return { invoice, sellerTaxCode, buyerTaxCode };
 }
